@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Journal — ARCHIVE_OS</title>
+    <style>
+        :root {
+            --rolex-gold: #c5a059;
+            --bg: #ffffff;
+            --text: #0f1419;
+            --secondary: #536471;
+            --border: #eff3f4;
+            --glass: #f7f9f9;
+        }
+
+        body.dark-theme {
+            --bg: #000000;
+            --text: #e7e9ea;
+            --secondary: #71767b;
+            --border: #2f3336;
+            --glass: #16181c;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: "SF Pro Display", sans-serif; cursor: none; }
+        body { background-color: var(--bg); color: var(--text); transition: 0.3s; overflow-x: hidden; }
+
+        /* --- LOADING SCREEN (PRESERVED) --- */
+        #loader {
+            position: fixed; inset: 0; background: #000; z-index: 10000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: var(--rolex-gold); font-family: monospace;
+        }
+        .boot-container { width: 350px; }
+        #boot-log { font-size: 10px; line-height: 1.5; height: 180px; overflow: hidden; opacity: 0.8; margin-bottom: 15px; }
+        .load-bar-bg { width: 100%; height: 2px; background: #111; }
+        #load-bar-fill { width: 0%; height: 100%; background: var(--rolex-gold); }
+
+        /* --- UI ELEMENTS --- */
+        #cursor { position: fixed; width: 10px; height: 10px; background: var(--rolex-gold); border-radius: 50%; pointer-events: none; z-index: 10001; mix-blend-mode: difference; }
+        #progress-container { position: fixed; top: 0; left: 0; width: 100%; height: 4px; z-index: 10002; background: transparent; }
+        #progress-bar { height: 100%; width: 0%; background: var(--rolex-gold); box-shadow: 0 0 10px var(--rolex-gold); }
+
+        .navbar {
+            display: flex; justify-content: center; gap: 2.5rem; padding: 1.2rem 0;
+            background: var(--bg); position: fixed; width: 100%; top: 0; z-index: 2000; border-bottom: 1px solid var(--border);
+        }
+        .navbar a { text-decoration: none; color: var(--text); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; opacity: 0.5; transition: 0.3s; }
+        .navbar a.active { color: var(--rolex-gold); opacity: 1; }
+
+        /* --- LAYOUT --- */
+        .main-wrapper { 
+            display: grid; grid-template-columns: 350px 1fr 420px; 
+            width: 100%; max-width: 1900px; margin: 70px auto 0;
+        }
+        .sidebar { padding: 25px; position: sticky; top: 70px; height: calc(100vh - 70px); overflow-y: auto; scrollbar-width: none; }
+        .sidebar-left { border-right: 1px solid var(--border); }
+        .sidebar-right { border-left: 1px solid var(--border); }
+
+        .widget { background: var(--glass); border-radius: 20px; padding: 25px; border: 1px solid var(--border); margin-bottom: 15px; }
+        .widget-title { font-size: 10px; font-weight: 900; letter-spacing: 2px; color: var(--rolex-gold); margin-bottom: 12px; text-transform: uppercase; }
+
+        .search-bar { width: 100%; background: var(--bg); border: 1px solid var(--border); padding: 12px 20px; border-radius: 50px; color: var(--text); outline: none; font-size: 13px; margin-bottom: 10px; }
+
+        /* --- CLUTTER STYLES --- */
+        .trend-item { margin-bottom: 15px; cursor: pointer; }
+        .trend-label { font-size: 11px; color: var(--secondary); }
+        .trend-tag { font-size: 14px; font-weight: 800; display: block; }
+        .friend-row { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+        .avatar-small { width: 35px; height: 35px; border-radius: 50%; background: var(--border); border: 1px solid var(--rolex-gold); }
+
+        /* --- POSTS --- */
+        .post { padding: 40px; border-bottom: 1px solid var(--border); transition: 0.2s; position: relative; }
+        .post:hover { background: rgba(197, 160, 89, 0.02); }
+        .content { font-size: 19px; line-height: 1.7; margin: 15px 0; font-weight: 500; }
+        .content b { color: var(--rolex-gold); }
+        .img-box { border-radius: 20px; overflow: hidden; border: 1px solid var(--border); margin-top: 20px; }
+        .img-box img { width: 100%; display: block; }
+
+        /* --- GAME TRIGGER INTUITION --- */
+        .glitch-active { animation: pulse-border 2s infinite; }
+        @keyframes pulse-border {
+            0% { border-left-color: #ff0000; background: rgba(255,0,0,0.03); }
+            50% { border-left-color: transparent; background: transparent; }
+            100% { border-left-color: #ff0000; background: rgba(255,0,0,0.03); }
+        }
+        .error-badge { position: absolute; top: 15px; right: 20px; font-size: 9px; color: #ff0000; border: 1px solid #ff0000; padding: 2px 6px; border-radius: 4px; font-weight: 900; }
+
+        /* --- GAME OVERLAY --- */
+        #game-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.98); z-index: 9000;
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+        }
+        #game-overlay.active { display: flex; }
+        #game-canvas { background: #000; border: 1px solid var(--rolex-gold); }
+        #game-msg { color: var(--rolex-gold); font-size: 20px; font-weight: 900; letter-spacing: 2px; text-align: center; margin-bottom: 20px; }
+
+        #theme-toggle {
+            position: fixed; bottom: 30px; right: 30px; z-index: 5000;
+            width: 140px; height: 45px; border: 1px solid var(--rolex-gold);
+            background: var(--bg); color: var(--text); border-radius: 100px; font-weight: 900; font-size: 9px; letter-spacing: 2px;
+        }
+
+        @media (max-width: 1400px) { .main-wrapper { grid-template-columns: 300px 1fr; } .sidebar-right { display: none; } }
+    </style>
+</head>
+<body class="dark-theme">
+
+<div id="cursor"></div>
+<div id="progress-container"><div id="progress-bar"></div></div>
+
+<div id="loader">
+    <div class="boot-container">
+        <div id="boot-log"></div>
+        <div class="load-bar-bg"><div id="load-bar-fill"></div></div>
+    </div>
+</div>
+
+<script>
+    if (localStorage.getItem('theme') === 'light') { document.body.classList.remove('dark-theme'); }
+</script>
+
+<nav class="navbar">
+    <a href="index.html">Identity</a>
+    <a href="suit.html">Tailoring</a>
+    <a href="about.html">Reading</a>
+    <a href="blog.html" class="active">Journal</a>
+    <a href="guides.html">Archive</a>
+    <a href="history.html">Music</a>
+    <a href="contact.html">Contact</a>
+</nav>
+
+<div class="main-wrapper">
+    <aside class="sidebar sidebar-left">
+        <div class="widget">
+            <div style="width:50px; height:50px; border-radius:50%; background:var(--rolex-gold); margin-bottom:10px;"></div>
+            <div style="font-weight:900; font-size:20px;">Architect ◈</div>
+            <div style="color:var(--secondary); font-size:12px; margin-bottom:10px;">@synthesis_os</div>
+            <div style="display:flex; gap:15px; font-size:11px;">
+                <span><b>402</b> Following</span>
+                <span><b>12.8k</b> Followers</span>
+            </div>
+        </div>
+        
+        <div class="widget">
+            <div class="widget-title">Network_Nodes</div>
+            <div class="friend-row"><div class="avatar-small"></div><div><b style="font-size:13px;">Savile_Row</b><br><span style="font-size:11px; color:var(--secondary);">@bespoke_ai</span></div></div>
+            <div class="friend-row"><div class="avatar-small" style="background:var(--rolex-gold)"></div><div><b style="font-size:13px;">Drape_Logic</b><br><span style="font-size:11px; color:var(--secondary);">@patterns</span></div></div>
+        </div>
+
+        <div class="widget">
+            <div class="widget-title">System Status</div>
+            <div style="font-size:11px; color:var(--secondary); line-height:2;">
+                Logic_Core: <span style="color:var(--rolex-gold)">STABLE</span><br>
+                Uptime: <span style="color:var(--rolex-gold)">402:12:09</span><br>
+                Neural_Link: <span style="color:var(--rolex-gold)">ACTIVE</span>
+            </div>
+        </div>
+        <div class="widget">
+            <div class="widget-title">Live_Console</div>
+            <div id="console-stream" style="font-family:monospace; font-size:10px; color:var(--secondary); height:100px; overflow:hidden;"></div>
+        </div>
+    </aside>
+
+    <main class="timeline">
+        <div class="feed-header" style="padding: 15px 20px; border-bottom: 1px solid var(--border); font-weight: 800; font-size: 12px; letter-spacing: 1px;">HOME // NEURAL_STREAM</div>
+
+        <article class="post">
+            <div style="font-weight:900;">The Architect ◈ <span style="font-weight:400; color:var(--secondary)">@synthesis · 12m</span></div>
+            <div class="content">
+                <b>I love the slowness of blogging.</b> In a world of 15-second dopamine loops, the blank white screen demands a higher level of honesty. Every entry is a brick in an intellectual legacy. I find a profound sense of peace in the deliberate, slow rhythm of long-form writing. In a digital landscape dominated by fleeting trends, blogging serves as my personal sanctuary where complex ideas can finally breathe and expand. It is more than just sharing information; it is the act of building a permanent intellectual home, one carefully crafted sentence at a time.
+            </div>
+            <div class="img-box"><img src="https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80"></div>
+        </article>
+
+        <article class="post glitch-active" style="border-left: 5px solid #ff0000; cursor: pointer;" onclick="launchGame()">
+            <div class="error-badge">ACTION_REQUIRED</div>
+            <div style="font-weight:900; color:#ff0000;">CRITICAL_SYSTEM_DIVERGENCE!</div>
+            <div class="content" style="color:#ff0000; font-size: 16px;">
+                Manual stabilization required. Engage protocol to prevent entropy cascade. <b>(Click to Sync)</b>
+            </div>
+        </article>
+
+        <article class="post">
+            <div style="font-weight:900;">The Architect ◈ <span style="font-weight:400; color:var(--secondary)">@synthesis · 3h</span></div>
+            <div class="content">
+                The <b>Architecture of Menswear.</b> Just like a well-structured blog post, a bespoke suit is a vessel for intent. It’s about the symmetry of logic meeting the texture of reality.
+            </div>
+            <div class="img-box"><img src="https://dege-skinner.co.uk/wp-content/uploads/2021/02/Grey-Fox-Telegraph-November-2015-web-e1613479728173-2048x1245.jpg"></div>
+        </article>
+
+        <article class="post">
+            <div style="font-weight:900;">The Architect ◈ <span style="font-weight:400; color:var(--secondary)">@synthesis · 1d</span></div>
+            <div class="content">
+                Every Choice is a <b>Signal.</b> The typeface you read, the gold accents on this page, the depth of the archive—it all signals a refusal to participate in the noise.
+            </div>
+            <div class="img-box"><img src="https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=800&q=80"></div>
+        </article>
+    </main>
+
+    <aside class="sidebar sidebar-right">
+        <div class="widget" style="background:transparent; border:none; padding:0;">
+            <input type="text" class="search-bar" placeholder="Search Archives...">
+        </div>
+
+        <div class="widget">
+            <div class="widget-title">Trends_For_You</div>
+            <div class="trend-item">
+                <span class="trend-label">Technology · Trending</span>
+                <span class="trend-tag">#DigitalSovereignty</span>
+                <span class="trend-label">2,402 Posts</span>
+            </div>
+            <div class="trend-item">
+                <span class="trend-label">Sartorial · Trending</span>
+                <span class="trend-tag">#RolexGold</span>
+                <span class="trend-label">1,105 Posts</span>
+            </div>
+            <div class="trend-item">
+                <span class="trend-label">Philosophy · Trending</span>
+                <span class="trend-tag">#NeuralArchitecture</span>
+                <span class="trend-label">892 Posts</span>
+            </div>
+        </div>
+
+        <div class="widget">
+            <div class="widget-title">Purity_Index</div>
+            <div style="text-align:center; font-size:32px; font-weight:900; color:var(--rolex-gold);">99.8%</div>
+            <div style="font-size:10px; text-align:center; color:var(--secondary); margin-top:5px;">OPTIMAL SIGNAL STRENGTH</div>
+        </div>
+    </aside>
+</div>
+
+<div id="game-overlay">
+    <div id="game-msg">CLICK TO STABILIZE</div>
+    <canvas id="game-canvas" width="400" height="600"></canvas>
+    <button onclick="closeGame()" style="margin-top:20px; color:var(--secondary); background:none; border:none; cursor:pointer; font-size:10px; letter-spacing:2px;">EXIT_OVERRIDE</button>
+</div>
+
+<button id="theme-toggle">DARKMODE</button>
+
+<script>
+    /* --- LOADING ENGINE (UNCHANGED) --- */
+    const bootLog = document.getElementById('boot-log');
+    const loadFill = document.getElementById('load-bar-fill');
+    const bootLines = ["BOOTING ARCHIVE_OS...", "SYNCING_THEME_STORAGE...", "LOADING_WIDGETS...", "FETCHING_ASSETS...", "CALIBRATING_SIGNAL...", "REFINING_LOGIC...", "READY."];
+    let bIdx = 0;
+    const bootInt = setInterval(() => {
+        const d = document.createElement('div'); d.innerText = `> ${bootLines[bIdx]}`; bootLog.appendChild(d);
+        bIdx++; loadFill.style.width = (bIdx / bootLines.length * 100) + "%";
+        if(bIdx === bootLines.length) { clearInterval(bootInt); setTimeout(()=>document.getElementById('loader').style.display='none', 500); }
+    }, 250);
+
+    /* --- CURSOR & PROGRESS --- */
+    const cursor = document.getElementById('cursor');
+    document.addEventListener('mousemove', e => { cursor.style.left = e.clientX+'px'; cursor.style.top = e.clientY+'px'; });
+    const progBar = document.getElementById('progress-bar');
+    window.onscroll = () => {
+        const scrolled = (window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)) * 100;
+        progBar.style.width = scrolled + "%";
+    };
+
+    /* --- THEME --- */
+    const themeBtn = document.getElementById('theme-toggle');
+    const updateT = () => themeBtn.innerText = document.body.classList.contains('dark-theme') ? "LIGHTMODE" : "DARKMODE";
+    updateT();
+    themeBtn.onclick = () => {
+        document.body.classList.toggle('dark-theme');
+        localStorage.setItem('theme', document.body.classList.contains('dark-theme')?'dark':'light');
+        updateT();
+    };
+
+    /* --- CONSOLE CLUTTER --- */
+    const cStream = document.getElementById('console-stream');
+    const cLines = ["Signal_High", "Entropy_Low", "Cache_Sync", "Buffer_OK", "Logic_Valid"];
+    setInterval(() => {
+        const d = document.createElement('div'); d.innerText = `[${new Date().toLocaleTimeString()}] ${cLines[Math.floor(Math.random()*cLines.length)]}`;
+        cStream.prepend(d); if(cStream.children.length > 8) cStream.lastChild.remove();
+    }, 1500);
+
+    /* --- GAME ENGINE --- */
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('game-overlay');
+    const gameMsg = document.getElementById('game-msg');
+    let bird, pipes, score, running, gameOver, lastPipe;
+
+    window.launchGame = () => { overlay.classList.add('active'); resetGame(); };
+    window.closeGame = () => { overlay.classList.remove('active'); running = false; };
+
+    function resetGame() {
+        bird = { x: 50, y: 300, v: 0, g: 0.25, j: -5 }; pipes = []; score = 0; gameOver = false; running = false;
+        lastPipe = Date.now(); gameMsg.style.display = 'block'; gameMsg.innerText = "CLICK TO STABILIZE";
+        render();
+    }
+
+    function render() {
+        ctx.clearRect(0,0,400,600); ctx.fillStyle = "#c5a059";
+        ctx.beginPath(); ctx.arc(bird.x, bird.y, 10, 0, Math.PI*2); ctx.fill();
+    }
+
+    function loop() {
+        if(!running || gameOver) return;
+        ctx.clearRect(0,0,400,600); bird.v += bird.g; bird.y += bird.v;
+        if(Date.now() - lastPipe > 1800) {
+            let t = Math.random()*300+50; pipes.push({x:400, t:t, b:t+150}); lastPipe = Date.now();
+        }
+        pipes.forEach(p => {
+            p.x -= 2.5; ctx.fillStyle = "#222"; ctx.fillRect(p.x,0,50,p.t); ctx.fillRect(p.x,p.b,50,600);
+            if(bird.x+10 > p.x && bird.x-10 < p.x+50 && (bird.y-10 < p.t || bird.y+10 > p.b)) gameOver = true;
+            if(p.x < 50 && !p.scored) { score++; p.scored = true; }
+        });
+        ctx.fillStyle = "#c5a059"; ctx.beginPath(); ctx.arc(bird.x, bird.y, 10, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.fillText("STABILIZATION: " + score, 10, 20);
+        if(bird.y > 600 || bird.y < 0) gameOver = true;
+        if(gameOver) { gameMsg.style.display = 'block'; gameMsg.innerHTML = `SIGNAL LOST: ${score}<br>CLICK TO REBOOT`; }
+        requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener('mousedown', () => {
+        if(!running && !gameOver) { running = true; gameMsg.style.display = 'none'; loop(); }
+        else if(gameOver) resetGame();
+        else bird.v = bird.j;
+    });
+</script>
+</body>
+</html>
